@@ -23,11 +23,12 @@ beryllium-skel
 sudo
 polkit
 bluez-utils
-linux-rockchip-rkr3
-linux-rockchip-rkr3-headers
+linux
+linux-headers
 dracut
 itx-3588j-post-install
-mesa-panfork-git
+mesa
+vulkan-panfrost
 libdrm
 bred-skel-default
 uboot-tools
@@ -87,6 +88,7 @@ libmd
 libbsd
 
 grub
+itx-3588j-uefi
 beryllium-sysreport
 beryllium-news
 beryllium-govctl
