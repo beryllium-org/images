@@ -90,7 +90,7 @@ libmd
 libbsd
 grub
 touchegg
-fydetabduo-post-install
+fydetabduo-mainline-post-install
 fydetab-duo-uefi
 fydetab-keyd
 beryllium-sysreport
