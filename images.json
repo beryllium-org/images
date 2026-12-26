@@ -20,13 +20,17 @@
             "pretty_name": "ITX-3588J",
             "de": "Cinnamon"
         },
+        "itx-headless": {
+            "pretty_name": "ITX-3588J (Headless)",
+            "de": "None"
+        },
         "nova": {
             "pretty_name": "Indiedroid Nova",
             "de": "Cinnamon"
         },
-        "nova-mainline": {
-            "pretty_name": "Indiedroid Nova (Mainline)",
-            "de": "Cinnamon"
+        "nova-headless": {
+            "pretty_name": "Indiedroid Nova (Headless)",
+            "de": "None"
         },
         "nx5": {
             "pretty_name": "Radxa NX5 Kit",
@@ -52,9 +56,17 @@
             "pretty_name": "Orange Pi 5 Ultra",
             "de": "Cinnamon"
         },
+        "opi5-ultra-headless": {
+            "pretty_name": "Orange Pi 5 Ultra (Headless)",
+            "de": "None"
+        },
         "opi-base-cm5": {
             "pretty_name": "Orange Pi CM5",
             "de": "Cinnamon"
+        },
+        "opi-base-cm5-headless": {
+            "pretty_name": "Orange Pi CM5 (Headless)",
+            "de": "None"
         },
         "opi-rv": {
             "pretty_name": "Orange Pi RV",
@@ -107,9 +119,17 @@
             "pretty_name": "Radxa Zero 3E",
             "de": "Cinnamon"
         },
+        "radxa-zero3e-headless": {
+            "pretty_name": "Radxa Zero 3E (Headless)",
+            "de": "None"
+        },
         "rock4c-plus": {
             "pretty_name": "Radxa Rock 4C Plus",
             "de": "Cinnamon"
+        },
+        "rock4c-plus-headless": {
+            "pretty_name": "Radxa Rock 4C Plus (Headless)",
+            "de": "None"
         },
         "rock5a": {
             "pretty_name": "Radxa Rock 5A",
@@ -123,9 +143,17 @@
             "pretty_name": "Radxa Rock 5B+",
             "de": "Cinnamon"
         },
+        "rock5b-plus-headless": {
+            "pretty_name": "Radxa Rock 5B+ (Headless)",
+            "de": "None"
+        },
         "rock5c": {
             "pretty_name": "Radxa Rock 5C",
             "de": "Cinnamon"
+        },
+        "rock5c-headless": {
+            "pretty_name": "Radxa Rock 5C (Headless)",
+            "de": "None"
         },
         "rock5d": {
             "pretty_name": "Radxa Rock 5D",
