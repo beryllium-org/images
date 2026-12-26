@@ -13,6 +13,10 @@ on:
         required: true
         default: true
         type: boolean
+      board:
+        description: 'Optional exact image directory (e.g. rock5b-image). Overrides architecture selections.'
+        required: false
+        type: string
       arm_mirrors:
         description: 'Arch Linux ARM mirrors'
         # Use "|" as newline separator, e.g. "Server = ...|Server = ..."
@@ -30,14 +34,57 @@ permissions:
   contents: write
   actions: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   prepare-release:
-    if: ${{ inputs.build_arm == true || inputs.build_riscv == true }}
+    if: ${{ inputs.board != '' || inputs.build_arm || inputs.build_riscv }}
     runs-on: ubuntu-latest
     outputs:
       tag_name: ${{ steps.tag.outputs.tag_name }}
+      arm: ${{ steps.targets.outputs.arm }}
+      riscv: ${{ steps.targets.outputs.riscv }}
 
     steps:
+      - name: Select images
+        id: targets
+        env:
+          BOARD: ${{ inputs.board }}
+          BUILD_ARM: ${{ inputs.build_arm }}
+          BUILD_RISCV: ${{ inputs.build_riscv }}
+        run: |
+          arm=(
+            nova-image nx5-image opi5-image opi5b-image opi5plus-image
+            r58s-image r58x-4g-image r58x-image r58x-pro-image rock4c-plus-image
+            rock5a-image rock5b-image rock5bp-image rock5c-image rock5d-image
+            rock5t-image rock5itx-image cpi4-image edge2-cinnamon-image
+            fydetabduo-image vim4-gnome-image dtv-cm5-image radxa-cm5-image
+            opi5-max-image opi5-pro-image opi5-ultra-image opi-cm5-image
+            itx-3588j-image opi-zero3-image opi-zero2w-image rpi3-image rpi4-image rpi5-image
+            nova-image-headless itx-3588j-image-headless opi5-ultra-image-headless
+            opi-cm5-image-headless radxa-zero3e-image-headless rock4c-plus-image-headless
+            rock5bp-image-headless rock5c-image-headless
+          )
+          riscv=(opi-rv2 opi-r2s milkv-jupiter-image)
+
+          select_images() {
+            local enabled="$1"
+            shift
+            jq -cn --arg board "$BOARD" --argjson enabled "$enabled" --args '
+              $ARGS.positional | map(select(if $board == "" then $enabled else . == $board end))
+            ' "$@"
+          }
+          arm_json=$(select_images "$BUILD_ARM" "${arm[@]}")
+          riscv_json=$(select_images "$BUILD_RISCV" "${riscv[@]}")
+          if [[ "$arm_json" == '[]' && "$riscv_json" == '[]' ]]; then
+            echo 'Unknown board. Specify an exact image directory from the build matrix.' >&2
+            exit 1
+          fi
+          echo "arm=$arm_json" >> "$GITHUB_OUTPUT"
+          echo "riscv=$riscv_json" >> "$GITHUB_OUTPUT"
+
       - name: Set current date as tag name
         id: tag
         run: echo "tag_name=$(date +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
@@ -48,8 +95,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TAG_NAME: ${{ steps.tag.outputs.tag_name }}
-          BUILD_ARM: ${{ inputs.build_arm }}
-          BUILD_RISCV: ${{ inputs.build_riscv }}
+          BOARD: ${{ inputs.board }}
+          BUILD_ARM: ${{ steps.targets.outputs.arm != '[]' }}
+          BUILD_RISCV: ${{ steps.targets.outputs.riscv != '[]' }}
         run: |
           set -euo pipefail
 
@@ -58,7 +106,9 @@ jobs:
             exit 1
           fi
 
-          if [[ "$BUILD_ARM" == "true" && "$BUILD_RISCV" == "true" ]]; then
+          if [[ -n "$BOARD" ]]; then
+            RELEASE_TITLE="[$TAG_NAME] Beryllium OS Rolling builds ($BOARD)"
+          elif [[ "$BUILD_ARM" == "true" && "$BUILD_RISCV" == "true" ]]; then
             RELEASE_TITLE="[$TAG_NAME] Beryllium OS Rolling builds (ALL)"
           elif [[ "$BUILD_ARM" == "true" ]]; then
             RELEASE_TITLE="[$TAG_NAME] Beryllium OS Rolling builds (ARM)"
@@ -75,7 +125,7 @@ jobs:
               --notes "$RELEASE_NOTES" \
               --draft \
               --prerelease
-          else
+          elif [[ -z "$BOARD" ]]; then
             gh release edit "$TAG_NAME" \
               --repo "$REPO" \
               --title "$RELEASE_TITLE" \
@@ -85,7 +135,7 @@ jobs:
           fi
 
   build-riscv64:
-    if: ${{ inputs.build_riscv == true }}
+    if: ${{ needs.prepare-release.outputs.riscv != '[]' }}
     needs: [prepare-release]
     runs-on: ubuntu-latest
     env:
@@ -99,27 +149,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [opi-rv2, opi-r2s, milkv-jupiter-image]
+        image: ${{ fromJSON(needs.prepare-release.outputs.riscv) }}
       max-parallel: 8
 
     steps:
-      - name: Checkout Images
-        uses: actions/checkout@v5
-        with:
-          path: images
-
-      - name: Checkout mkimage
-        uses: actions/checkout@v5
-        with:
-          repository: beryllium-org/mkimage
-          path: mkimage
-
       - name: Install dependencies
         run: |
           init-docker
           sudo pacman -Sy --noconfirm --needed \
             python python-prettytable parted btrfs-progs dosfstools \
             git wget arch-install-scripts unzip gptfdisk xz jq which multipath-tools docker openssh github-cli
+
+      - name: Checkout Images
+        uses: actions/checkout@v5
+        with:
+          path: images
+          sparse-checkout: ${{ matrix.image }}
+
+      - name: Checkout mkimage
+        uses: actions/checkout@v5
+        with:
+          repository: beryllium-org/mkimage
+          path: mkimage
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4.1.0
@@ -142,6 +193,7 @@ jobs:
             echo "Build attempt $attempt/$max_attempts for ${{ matrix.image }}"
             sudo umount -R ./work/riscv64/* || true
             sudo rm -rf /var/lib/pacman/db.lck ./out ./work
+            sudo rm -f /var/cache/pacman/pkg/*.part
 
             if sudo python mkimage/mkimage.py -c images/${{ matrix.image }} -w ./work -o ./out --ci; then
               break
@@ -180,7 +232,7 @@ jobs:
           sudo rm -rf ./work ./out
 
   build-arm:
-    if: ${{ inputs.build_arm == true }}
+    if: ${{ needs.prepare-release.outputs.arm != '[]' }}
     needs: [prepare-release]
     runs-on: ubuntu-24.04-arm
     env:
@@ -194,27 +246,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [nova-image, nx5-image, opi5-image, opi5b-image, opi5plus-image, r58s-image, r58x-4g-image, r58x-image, r58x-pro-image, rock4c-plus-image, rock5a-image, rock5b-image, rock5bp-image, rock5c-image, rock5d-image, rock5t-image, rock5itx-image, cpi4-image, edge2-cinnamon-image, fydetabduo-image, vim4-gnome-image, dtv-cm5-image, radxa-cm5-image, opi5-max-image, opi5-pro-image, opi5-ultra-image, opi-cm5-image, itx-3588j-image, opi-zero3-image, opi-zero2w-image, rpi3-image, rpi4-image, rpi5-image, nova-image-headless, itx-3588j-image-headless, opi5-ultra-image-headless, opi-cm5-image-headless, radxa-zero3e-image-headless, rock4c-plus-image-headless, rock5bp-image-headless, rock5c-image-headless]
+        image: ${{ fromJSON(needs.prepare-release.outputs.arm) }}
       max-parallel: 8
 
     steps:
-      - name: Checkout Images
-        uses: actions/checkout@v5
-        with:
-          path: images
-
-      - name: Checkout mkimage
-        uses: actions/checkout@v5
-        with:
-          repository: beryllium-org/mkimage
-          path: mkimage
-
       - name: Install dependencies
         run: |
           init-docker
           sudo pacman -Sy --noconfirm --needed \
             python python-prettytable parted btrfs-progs dosfstools \
             git wget arch-install-scripts unzip gptfdisk xz jq edk2-rk3588-devel which multipath-tools openssh github-cli
+
+      - name: Checkout Images
+        uses: actions/checkout@v5
+        with:
+          path: images
+          sparse-checkout: ${{ matrix.image }}
+
+      - name: Checkout mkimage
+        uses: actions/checkout@v5
+        with:
+          repository: beryllium-org/mkimage
+          path: mkimage
 
       - name: Build Image
         run: |
@@ -229,7 +282,7 @@ jobs:
             sudo rm -rf \
               /var/lib/pacman/db.lck \
               /var/lib/pacman/sync/* \
-              /var/cache/pacman/pkg/* \
+              /var/cache/pacman/pkg/*.part \
               ./out \
               ./work
           }
@@ -275,6 +328,10 @@ jobs:
 
             echo "Wiping build files before retrying..."
             cleanup_build_state
+            # Give pacstrap one clean cache after repeated failures.
+            if (( attempt == 3 )); then
+              sudo rm -rf /var/cache/pacman/pkg/*
+            fi
             attempt=$((attempt + 1))
             sleep 20
           done
