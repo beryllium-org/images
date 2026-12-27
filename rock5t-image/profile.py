@@ -5,7 +5,8 @@ profile = Profile(
     edition="Cinnamon",
     name="Beryllium-ARM-Rock5T-{version}",
     disk=rockchip(),
-    boot=update("""
+    boot=update(
+        """
 ## /etc/default/u-boot - configuration file
 
 U_BOOT_IS_SETUP='true'
@@ -27,7 +28,8 @@ U_BOOT_FDT="rk3588-rock-5t.dtb"
 
 #U_BOOT_SYNC_DTBS="true"
 U_BOOT_COPY_DTB_TO_BOOT="true"
-"""),
+"""
+    ),
     version_format="%Y-%m-%d",
     fs="btrfs",
     permissions="desktop",

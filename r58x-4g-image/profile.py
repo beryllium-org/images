@@ -7,7 +7,8 @@ profile = Profile(
     edition="Cinnamon",
     name="Beryllium-ARM-r58x-4g-{version}",
     disk=rockchip(end="528M"),
-    boot=update(f"""
+    boot=update(
+        f"""
 ## /etc/default/u-boot - configuration file
 
 U_BOOT_IS_SETUP='true'
@@ -29,7 +30,8 @@ U_BOOT_FDT="rk3588-blueberry-edge-v12-linux.dtb"
 
 #U_BOOT_SYNC_DTBS="true"
 U_BOOT_COPY_DTB_TO_BOOT="true"
-"""),
+"""
+    ),
     version_format="%Y-%m-%d",
     fs="btrfs",
     permissions="desktop",

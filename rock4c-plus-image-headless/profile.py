@@ -19,7 +19,5 @@ profile = Profile(
     boot_fs="fat32",
     boot_mount="/boot",
     permissions="headless",
-    replacements=(
-        ("nvram.txt", "usr/lib/firmware/brcm/brcmfmac43455-sdio.txt"),
-    ),
+    replacements=(("nvram.txt", "usr/lib/firmware/brcm/brcmfmac43455-sdio.txt"),),
 )
