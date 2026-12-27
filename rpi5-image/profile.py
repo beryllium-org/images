@@ -1,6 +1,6 @@
 from mkimg import Profile, extlinux, plain, update
 
-CMDLINE = "rootwait rw init=/sbin/init rootflags=subvol=@ rootfstype=btrfs cma=128M plymouth.ignore-serial-consoles quiet splash loglevel=3"
+CMDLINE = "rootwait rw init=/sbin/init rootflags=subvol=@ rootfstype=btrfs plymouth.ignore-serial-consoles quiet splash loglevel=3"
 BOOT_CONFIG = f"""
 ## /etc/default/u-boot - configuration file
 
