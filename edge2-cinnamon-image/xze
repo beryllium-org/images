@@ -78,8 +78,16 @@ exit
 }
 
 CLEAN(){
-#   echo "[i] clean $meta*">&2
-    [ -e "$meta" ] && rm $meta*
+#   echo "[i] clean $meta_dir">&2
+    # removal is confined to our own mktemp-created private directory
+    case $meta_dir in
+    */xze.meta.??????)
+        rm -rf -- "$meta_dir"
+        ;;
+    esac
+    meta_dir=
+    meta=
+    return 0
 }
 
 FAIL(){
@@ -129,7 +137,7 @@ SHOW_PROGRESS=1
 
 
 
-for a in $@; do
+for a in "$@"; do
 #    echo "++ $a"
     shift
     case $a in
@@ -197,7 +205,13 @@ done
 [ "$T" = "" ] && T=4
 [ "$T" -gt 7 ] && T=8	# 8 cores can get too much memory
 
-meta="/tmp/xze.meta.$$"
+# private scratch dir (mode 0700); predictable /tmp names were symlink-attackable
+meta_dir=$(mktemp -d "${TMPDIR:-/tmp}/xze.meta.XXXXXX") || {
+    echo "[e] unable to create private meta temp dir">&2
+    exit 1
+}
+meta="$meta_dir/meta"
+trap 'CLEAN' EXIT
 
 case $(uname -o) in
     *BSD*)
@@ -274,9 +288,9 @@ META(){
 [i] add meta block
 ">&2
 
-    touch $meta
+    touch "$meta"
 
-    [ -s $meta ] || {
+    [ -s "$meta" ] || {
     (
     [ "$S1" ] || {
 	pixz=$(which pixz || which xz)
@@ -289,12 +303,12 @@ META(){
     echo "PACKED_SIZE: $S2"
     echo "FILE_SIZE: $((S2+BS))"
     echo "##META-FILE##"
-    ) >> $meta
+    ) >> "$meta"
     }
-    echo "$M" >> $meta
+    echo "$M" >> "$meta"
 
     for m in $META_PRE  ; do
-	echo "$m" >> $meta
+	echo "$m" >> "$meta"
     done
 
     for m in "$@"  ; do
@@ -335,7 +349,7 @@ META(){
 	esac
 
 	M="$m1: $m2"
-	echo "$M" >> $meta
+	echo "$M" >> "$meta"
 #	}
     }
     
@@ -345,25 +359,25 @@ META(){
     [ "$REQ_label" ] || FAIL meta label not defined
     [ "$REQ_match" ] || FAIL meta match not defined
 
-    [ "$ADD_desc" ] || echo "desc: undescripted image" >> $meta
-    [ "$ADD_duration" ] || echo "duration: 60" >> $meta
-    [ "$ADD_builder" ] || echo "builder: $(uname -n)" >> $meta
-    [ "$ADD_date" ] || echo "date: $(TZ= date)" >> $meta
-    [ "$ADD_image" ] || echo "image: $(basename ${OUT%.*})" >> $meta
+    [ "$ADD_desc" ] || echo "desc: undescripted image" >> "$meta"
+    [ "$ADD_duration" ] || echo "duration: 60" >> "$meta"
+    [ "$ADD_builder" ] || echo "builder: $(uname -n)" >> "$meta"
+    [ "$ADD_date" ] || echo "date: $(TZ= date)" >> "$meta"
+    [ "$ADD_image" ] || echo "image: $(basename ${OUT%.*})" >> "$meta"
 
     for m in $META_POST  ; do
-	echo "$m" >> $meta
+	echo "$m" >> "$meta"
     done
 
-    [ -s $meta ] && {
-    cat $meta >&2
-#    PAD $meta " "
+    [ -s "$meta" ] && {
+    cat "$meta" >&2
+#    PAD "$meta" " "
     }
 
-    $xz $meta || exit 1
-    PAD $meta.xz || exit 2
-    cat $meta.xz >> "$OUT" || exit 3
-    rm $meta.xz
+    $xz "$meta" || exit 1
+    PAD "$meta.xz" || exit 2
+    cat "$meta.xz" >> "$OUT" || exit 3
+    rm -f -- "$meta.xz"
 
     CLEAN
 #   echo "[i] DONE">&2
@@ -420,7 +434,7 @@ META(){
 	CSCHK=$((CS/BS*BS))
     }
     [ "$CSCHK" = "$CS" ] || FAIL xz size $CS not padded by $BS
-    tail -c4096 "$CIN" | $xz -dc 2>/dev/null | grep -A99 "^##META" | tee $meta
+    tail -c4096 "$CIN" | $xz -dc 2>/dev/null | grep -A99 "^##META" | tee "$meta"
 
 
     [ -s "$meta" ] || {
@@ -439,19 +453,19 @@ META(){
 	truncate -s-4096 "$CIN"
 	exit
     }
-    grep -A99 "##META_FILE" $meta \
-    | grep -B99 "##META-FILE" > $meta.2 || FAIL xz meta broken
+    grep -A99 "##META_FILE" "$meta" \
+    | grep -B99 "##META-FILE" > "$meta.2" || FAIL xz meta broken
 
     [ "$KRESCUE_CHK_END" ] && {
-    tail -c15 $meta | grep -q "##KRESCUE##END" || FAIL xz meta not finished
+    tail -c15 "$meta" | grep -q "##KRESCUE##END" || FAIL xz meta not finished
     }
 
     [ "$META" ] && {
     OUT="$CIN"
-    mv $meta.2 $meta
+    mv "$meta.2" "$meta"
     [ "$S1" ] || {
 #    echo "[i] get size"
-    for S1 in $(grep UNPACKED_SIZE $meta) ; do
+    for S1 in $(grep UNPACKED_SIZE "$meta") ; do
 	echo $S1 >/dev/null
     done
     }

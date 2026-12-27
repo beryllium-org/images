@@ -60,7 +60,7 @@ jobs:
             r58s-image r58x-4g-image r58x-image r58x-pro-image rock4c-plus-image
             rock5a-image rock5b-image rock5bp-image rock5c-image rock5d-image
             rock5t-image rock5itx-image cpi4-image edge2-cinnamon-image
-            fydetabduo-image vim4-gnome-image dtv-cm5-image radxa-cm5-image
+            fydetabduo-image vim4-image dtv-cm5-image radxa-cm5-image
             opi5-max-image opi5-pro-image opi5-ultra-image opi-cm5-image
             itx-3588j-image opi-zero3-image opi-zero2w-image rpi3-image rpi4-image rpi5-image
             nova-image-headless itx-3588j-image-headless opi5-ultra-image-headless
@@ -186,16 +186,19 @@ jobs:
 
       - name: Build Image
         run: |
+          build_root=$(mktemp -d "${RUNNER_TEMP%/}/beryllium-build.XXXXXXXX")
           max_attempts=10
           attempt=1
 
           while [ "$attempt" -le "$max_attempts" ]; do
             echo "Build attempt $attempt/$max_attempts for ${{ matrix.image }}"
-            sudo umount -R ./work/riscv64/* || true
-            sudo rm -rf /var/lib/pacman/db.lck ./out ./work
-            sudo rm -f /var/cache/pacman/pkg/*.part
+            attempt_root=$(mktemp -d "$build_root/attempt-$attempt.XXXXXXXX")
+            work_dir="$attempt_root/work"
+            out_dir="$attempt_root/out"
+            sudo install -d -o root -g root -m 755 "$work_dir" "$out_dir"
 
-            if sudo python mkimage/mkimage.py -c images/${{ matrix.image }} -w ./work -o ./out --ci; then
+            if sudo python mkimage/mkimage.py -c "images/${{ matrix.image }}" -w "$work_dir" -o "$out_dir" --ci; then
+              echo "BUILD_OUT=$out_dir" >> "$GITHUB_ENV"
               break
             fi
 
@@ -217,19 +220,17 @@ jobs:
         run: |
           set -euo pipefail
 
-          mapfile -t IMAGES < <(find ./out -maxdepth 1 -type f -name '*.img.xz' | sort)
+          if [[ -z "${BUILD_OUT:-}" || ! -d "$BUILD_OUT" ]]; then
+            echo "Build output directory is missing."
+            exit 1
+          fi
+          mapfile -t IMAGES < <(find "$BUILD_OUT" -maxdepth 1 -type f -name '*.img.xz' | sort)
           if [ "${#IMAGES[@]}" -eq 0 ]; then
             echo "No images were built; nothing to upload."
             exit 1
           fi
 
           gh release upload "$TAG_NAME" "${IMAGES[@]}" --clobber --repo "$REPO"
-
-      - name: Cleanup
-        if: always()
-        run: |
-          sudo umount -R ./work/riscv64/* || true
-          sudo rm -rf ./work ./out
 
   build-arm:
     if: ${{ needs.prepare-release.outputs.arm != '[]' }}
@@ -277,16 +278,6 @@ jobs:
             exit 1
           fi
 
-          cleanup_build_state() {
-            sudo umount -R ./work/aarch64/* || true
-            sudo rm -rf \
-              /var/lib/pacman/db.lck \
-              /var/lib/pacman/sync/* \
-              /var/cache/pacman/pkg/*.part \
-              ./out \
-              ./work
-          }
-
           pacman_conf="images/${{ matrix.image }}/pacman.conf.aarch64"
           pacman_conf_template="${pacman_conf}.template"
           if [ ! -f "$pacman_conf" ]; then
@@ -305,9 +296,9 @@ jobs:
             mv "${pacman_conf}.tmp" "$pacman_conf"
           }
 
+          build_root=$(mktemp -d "${RUNNER_TEMP%/}/beryllium-build.XXXXXXXX")
           max_attempts=10
           attempt=1
-          cleanup_build_state
 
           while [ "$attempt" -le "$max_attempts" ]; do
             mirror_index=$(( (attempt - 1) % ${#arm_mirrors[@]} ))
@@ -317,7 +308,13 @@ jobs:
             printf '%s\n' "$selected_mirror" | sudo tee /etc/pacman.d/mirrorlist > /dev/null
             apply_arm_mirror "$selected_mirror"
 
-            if sudo python mkimage/mkimage.py -c images/${{ matrix.image }} -w ./work -o ./out --ci; then
+            attempt_root=$(mktemp -d "$build_root/attempt-$attempt.XXXXXXXX")
+            work_dir="$attempt_root/work"
+            out_dir="$attempt_root/out"
+            sudo install -d -o root -g root -m 755 "$work_dir" "$out_dir"
+
+            if sudo python mkimage/mkimage.py -c "images/${{ matrix.image }}" -w "$work_dir" -o "$out_dir" --ci; then
+              echo "BUILD_OUT=$out_dir" >> "$GITHUB_ENV"
               break
             fi
 
@@ -326,12 +323,7 @@ jobs:
               exit 1
             fi
 
-            echo "Wiping build files before retrying..."
-            cleanup_build_state
-            # Give pacstrap one clean cache after repeated failures.
-            if (( attempt == 3 )); then
-              sudo rm -rf /var/cache/pacman/pkg/*
-            fi
+            echo "Starting a fresh build root for the retry..."
             attempt=$((attempt + 1))
             sleep 20
           done
@@ -345,16 +337,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          mapfile -t IMAGES < <(find ./out -maxdepth 1 -type f -name '*.img.xz' | sort)
+          if [[ -z "${BUILD_OUT:-}" || ! -d "$BUILD_OUT" ]]; then
+            echo "Build output directory is missing."
+            exit 1
+          fi
+          mapfile -t IMAGES < <(find "$BUILD_OUT" -maxdepth 1 -type f -name '*.img.xz' | sort)
           if [ "${#IMAGES[@]}" -eq 0 ]; then
             echo "No images were built; nothing to upload."
             exit 1
           fi
 
           gh release upload "$TAG_NAME" "${IMAGES[@]}" --clobber --repo "$REPO"
-
-      - name: Cleanup
-        if: always()
-        run: |
-          sudo umount -R ./work/aarch64/* || true
-          sudo rm -rf ./work ./out
